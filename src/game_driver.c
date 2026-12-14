@@ -20,17 +20,17 @@ static const RomSetDefinition ROMSET_INVADERS = {
     }
 };
 
-/* Space Invaders Part II / Deluxe — Taito 1979 (10 KB) */
+/* Space Invaders Part II / Deluxe — Taito 1979 (10 KB: 0x0000-0x1FFF e 0x4000-0x47FF) */
 static const RomSetDefinition ROMSET_INVADPT2 = {
     .id_jogo   = "invadpt2",
     .titulo    = "Space Invaders Part II (Taito 1979)",
     .num_pecas = 5,
     .pecas = {
-        { "invadpt2.h", 0x0000, 2048, 0x3A9FE8C4u },
-        { "invadpt2.g", 0x0800, 2048, 0x4B6A6F0Bu },
-        { "invadpt2.f", 0x1000, 2048, 0xBF4DB433u },
-        { "invadpt2.e", 0x1800, 2048, 0x31CF2691u },
-        { "invadpt2.d", 0x2000, 2048, 0x13DBE3ECu }
+        { "pv01", 0x0000, 2048, 0x7288A511u },
+        { "pv02", 0x0800, 2048, 0x097DD8D5u },
+        { "pv03", 0x1000, 2048, 0x1766337Eu },
+        { "pv04", 0x1800, 2048, 0x8F0E62E0u },
+        { "pv05", 0x4000, 2048, 0x19B505E9u }
     }
 };
 
@@ -46,20 +46,6 @@ static const RomSetDefinition ROMSET_LRESCU = {
         { "lrescue.4",  0x1800, 2048, 0x798BA0D9u },
         { "lrescue.5",  0x2000, 2048, 0x73A01E4Au },
         { "lrescue.6",  0x2800, 2048, 0x1E3D03D2u }
-    }
-};
-
-/* Balloon Bomber — Taito 1980 (10 KB) */
-static const RomSetDefinition ROMSET_BALLBOMB = {
-    .id_jogo   = "ballbomb",
-    .titulo    = "Balloon Bomber (Taito 1980)",
-    .num_pecas = 5,
-    .pecas = {
-        { "tn01",  0x0000, 2048, 0x5C89B2C8u },
-        { "tn02",  0x0800, 2048, 0x3B85B913u },
-        { "tn03",  0x1000, 2048, 0x85E7C7E8u },
-        { "tn04",  0x1800, 2048, 0x6EB9BC7Bu },
-        { "tn05c", 0x2000, 2048, 0x3F8B7E37u }
     }
 };
 
@@ -99,6 +85,16 @@ static uint32_t color_map_invaders(int x, int y, uint8_t pixel_ativo) {
     if (y > 184 && y < 240) return 0x26E626FFu;/* verde arcade (barricadas) */
     if (y >= 240)     return 0x26E626FFu;      /* verde arcade (canhão / solo) */
     return 0xFFFFFFFFu;                        /* branco (invasores centrais) */
+}
+
+/* Color map do Space Invaders Part II (Taito 1979) */
+static uint32_t color_map_invadpt2(int x, int y, uint8_t pixel_ativo) {
+    (void)x;
+    if (!pixel_ativo) return 0x000000FFu;
+    if (y < 32)       return 0xE62626FFu; /* vermelho (placar / UFO) */
+    if (y < 64)       return 0xFF9926FFu; /* laranja/amarelo */
+    if (y >= 184)     return 0x26E626FFu; /* verde (escudos / base) */
+    return 0x26FFFFFFu;                   /* ciano (invasores) */
 }
 
 /* Color map do Lunar Rescue (cores planas sem overlay fixo) */
@@ -164,7 +160,7 @@ static const GameDriver DRIVERS[] = {
         .init_hardware = init_hw_default,
         .io_in         = NULL,
         .io_out        = NULL,
-        .color_map     = color_map_invaders,
+        .color_map     = color_map_invadpt2,
         .cpudiag_mode  = 0
     },
     {
@@ -177,18 +173,6 @@ static const GameDriver DRIVERS[] = {
         .io_in         = NULL,
         .io_out        = NULL,
         .color_map     = color_map_lrescu,
-        .cpudiag_mode  = 0
-    },
-    {
-        .id            = "ballbomb",
-        .nome_completo = "Balloon Bomber (Taito 1980)",
-        .ano           = "1980",
-        .fabricante    = "Taito",
-        .romset        = &ROMSET_BALLBOMB,
-        .init_hardware = init_hw_default,
-        .io_in         = NULL,
-        .io_out        = NULL,
-        .color_map     = color_map_white,
         .cpudiag_mode  = 0
     },
     {
