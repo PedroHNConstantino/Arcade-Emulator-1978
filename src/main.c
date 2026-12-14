@@ -62,6 +62,36 @@ static void cpudiag_interceptar_call(State8080 *cpu) {
     cpu->sp += 2;
 }
 
+/* ── Menu interativo no terminal ────────────────────────────────────────── */
+static const GameDriver *selecionar_jogo_menu_cli(void) {
+    const GameDriver **lista = NULL;
+    int total = listar_drivers_disponiveis(&lista);
+    const GameDriver *jogaveis[16];
+    int k = 0;
+
+    printf("\n=== ARCADE EMULATOR 1978 - SELECIONE O JOGO ===\n");
+    for (int i = 0; i < total && k < 16; i++) {
+        if (lista[i]->cpudiag_mode == 0) {
+            jogaveis[k] = lista[i];
+            k++;
+            printf("[%d] %s (%s) [rom/%s.zip]\n",
+                   k, lista[i]->nome_completo, lista[i]->ano, lista[i]->id);
+        }
+    }
+    printf("Escolha [1-%d] (Enter = 1): ", k);
+    fflush(stdout);
+
+    char buf[64];
+    int escolha = 1;
+    if (fgets(buf, sizeof(buf), stdin) != NULL) {
+        int val = atoi(buf);
+        if (val >= 1 && val <= k) {
+            escolha = val;
+        }
+    }
+    return jogaveis[escolha - 1];
+}
+
 /* ── Entrada principal ──────────────────────────────────────────────────── */
 int main(int argc, char *argv[]) {
     const char *game_id      = "invaders";
@@ -92,14 +122,18 @@ int main(int argc, char *argv[]) {
     /* ── Seleção do driver ───────────────────────────────────────────────── */
     const GameDriver *driver = NULL;
 
-    /* Se um caminho foi fornecido, tenta detectar o driver pelo nome do arquivo */
-    if (caminho_rom) {
-        driver = detectar_driver_por_arquivo(caminho_rom);
-    }
+    if (argc == 1) {
+        driver = selecionar_jogo_menu_cli();
+    } else {
+        /* Se um caminho foi fornecido, tenta detectar o driver pelo nome do arquivo */
+        if (caminho_rom) {
+            driver = detectar_driver_por_arquivo(caminho_rom);
+        }
 
-    /* Se não detectou pelo arquivo (ou nenhum caminho foi dado), usa o -game id */
-    if (!driver) {
-        driver = obter_driver_por_id(game_id);
+        /* Se não detectou pelo arquivo (ou nenhum caminho foi dado), usa o -game id */
+        if (!driver) {
+            driver = obter_driver_por_id(game_id);
+        }
     }
 
     if (!driver) {
@@ -124,6 +158,8 @@ int main(int argc, char *argv[]) {
 
     init_cpu(&cpu);
     init_io(&io);
+    io.custom_io_in  = driver->io_in;
+    io.custom_io_out = driver->io_out;
 
     /* ── Carga de ROMs ──────────────────────────────────────────────────── */
     if (carregar_romset(&cpu, driver->romset, caminho_rom) != 0) {
@@ -163,6 +199,7 @@ int main(int argc, char *argv[]) {
 
     /* ── Inicializa vídeo e áudio ────────────────────────────────────────── */
     if (init_video(&display) != 0) return 1;
+    display.color_map = driver->color_map;
     init_audio("sounds");
 
     /* ── Título da janela com nome do jogo ──────────────────────────────── */

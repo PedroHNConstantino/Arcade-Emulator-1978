@@ -11,9 +11,14 @@ void init_io(InputOutput *io) {
     io->shift_offset = 0;
     io->prev_port3 = 0;
     io->prev_port5 = 0;
+    io->custom_io_in = NULL;
+    io->custom_io_out = NULL;
 }
 
 uint8_t io_in(InputOutput *io, uint8_t port) {
+    if (io->custom_io_in != NULL) {
+        return io->custom_io_in(io, port);
+    }
     switch (port) {
         case 1:
             return io->port1;
@@ -29,6 +34,10 @@ uint8_t io_in(InputOutput *io, uint8_t port) {
 }
 
 void io_out(InputOutput *io, uint8_t port, uint8_t value) {
+    if (io->custom_io_out != NULL) {
+        io->custom_io_out(io, port, value);
+        return;
+    }
     switch (port) {
         case 2:
             io->shift_offset = value & 0x07;

@@ -27,6 +27,7 @@ int init_video(Display *display) {
 
     display->modo_cor = COLOR_MODE_OVERLAY;
     display->habilitar_scanlines = 0;
+    display->color_map = NULL;
 
     display->janela = SDL_CreateWindow(
         "Space Invaders - Emulator",
@@ -87,7 +88,11 @@ void atualizar_video(Display *display, const State8080 *cpu) {
 
                 uint32_t cor = 0x000000FF; // Fundo preto
                 if (pixel_ativo) {
-                    cor = obter_cor_pixel(y, display->modo_cor);
+                    if (display->modo_cor == COLOR_MODE_OVERLAY && display->color_map != NULL) {
+                        cor = display->color_map(x, y, 1);
+                    } else {
+                        cor = obter_cor_pixel(y, display->modo_cor);
+                    }
                     if (display->habilitar_scanlines && (y % 2 == 1)) {
                         uint8_t r = (uint8_t)(((cor >> 24) & 0xFF) * 3 / 4);
                         uint8_t g = (uint8_t)(((cor >> 16) & 0xFF) * 3 / 4);

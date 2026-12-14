@@ -23,6 +23,7 @@ typedef struct {
     uint32_t pixels[LARGURA_TELA * ALTURA_TELA];
     ColorMode modo_cor;
     int habilitar_scanlines;
+    uint32_t (*color_map)(int x, int y, uint8_t bit);
 } Display;
 
 int init_video(Display *display);

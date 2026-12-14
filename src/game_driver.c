@@ -93,25 +93,25 @@ static const RomSetDefinition ROMSET_CPUDIAG = {
 /* Color map padrão do Space Invaders (overlay de celofane do gabinete original) */
 static uint32_t color_map_invaders(int x, int y, uint8_t pixel_ativo) {
     (void)x;
-    if (!pixel_ativo) return 0xFF000000u;      /* preto */
-    if (y < 32)       return 0xFF2626E6u;      /* vermelho arcade (UFO / placar) */
+    if (!pixel_ativo) return 0x000000FFu;      /* preto */
+    if (y < 32)       return 0xE62626FFu;      /* vermelho arcade (UFO / placar) */
     if (y < 64)       return 0xFFFFFFFFu;      /* branco (invasores superiores) */
-    if (y > 184 && y < 240) return 0xFF26E626u;/* verde arcade (barricadas) */
-    if (y >= 240)     return 0xFF26E626u;      /* verde arcade (canhão / solo) */
+    if (y > 184 && y < 240) return 0x26E626FFu;/* verde arcade (barricadas) */
+    if (y >= 240)     return 0x26E626FFu;      /* verde arcade (canhão / solo) */
     return 0xFFFFFFFFu;                        /* branco (invasores centrais) */
 }
 
 /* Color map do Lunar Rescue (cores planas sem overlay fixo) */
 static uint32_t color_map_lrescu(int x, int y, uint8_t pixel_ativo) {
     (void)x; (void)y;
-    if (!pixel_ativo) return 0xFF000000u;
-    return 0xFF00FFFFu;  /* ciano — aproximação do PROM de cor do Lunar Rescue */
+    if (!pixel_ativo) return 0x000000FFu;
+    return 0x00FFFFFFu;  /* ciano — aproximação do PROM de cor do Lunar Rescue */
 }
 
 /* Color map genérico para jogos sem overlay especial */
 static uint32_t color_map_white(int x, int y, uint8_t pixel_ativo) {
     (void)x; (void)y;
-    return pixel_ativo ? 0xFFFFFFFFu : 0xFF000000u;
+    return pixel_ativo ? 0xFFFFFFFFu : 0x000000FFu;
 }
 
 /* ════════════════════════════════════════════════════════════════════════════

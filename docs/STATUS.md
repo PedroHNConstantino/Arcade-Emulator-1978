@@ -1,4 +1,4 @@
-﻿# STATUS DO PROJETO â€” Arcade Emulator 1978 (Taito 8080)
+# STATUS DO PROJETO â€” Arcade Emulator 1978 (Taito 8080)
 
 > **INSTRUÃ‡ÃƒO PARA AGENTES DE IA (ANTIGRAVITY):**
 > Leia APENAS este arquivo e o documento da Sprint ativa em `docs/sprints/`.
@@ -20,7 +20,7 @@ A pasta `rom/` (copiada para `build/rom/`) contÃ©m EXCLUSIVAMENTE pacotes comp
 ## 3. Roadmap de Micro-Sprints Ativas
 - [x] **Sprint 05:** HigienizaÃ§Ã£o documental, `STATUS.md` e sincronizaÃ§Ã£o de `.zip` na pasta `rom/`.
 - [x] **Sprint 06:** Leitor `.zip` nativo em memÃ³ria e remoÃ§Ã£o de suporte a ROMs descompactadas (`.h/.g/.f/.e`).
-- [ ] **Sprint 07:** Menu CLI (Terminal) para seleÃ§Ã£o de jogos e estrutura base `GameProfile`.
+- [x] **Sprint 07:** Menu CLI (Terminal) para seleÃ§Ã£o de jogos e estrutura base `GameProfile`.
 - [ ] **Sprint 08:** Driver `invadpt2.zip` (Space Invaders Part II).
 - [ ] **Sprint 09:** Driver `lrescue.zip` (Lunar Rescue).
 - [ ] **Sprint 10:** Driver `schaser.zip` (Space Chaser).

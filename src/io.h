@@ -10,6 +10,8 @@ typedef struct InputOutput {
     uint8_t shift_offset;
     uint8_t prev_port3; // Ultimo valor da Porta 0x03 (Audio Banco 1)
     uint8_t prev_port5; // Ultimo valor da Porta 0x05 (Audio Banco 2)
+    uint8_t (*custom_io_in)(struct InputOutput *io, uint8_t port);
+    void    (*custom_io_out)(struct InputOutput *io, uint8_t port, uint8_t value);
 } InputOutput;
 
 void init_io(InputOutput *io);
