@@ -22,7 +22,7 @@ A pasta `rom/` (copiada para `build/rom/`) contÃ©m EXCLUSIVAMENTE pacotes comp
 - [x] **Sprint 06:** Leitor `.zip` nativo em memÃ³ria e remoÃ§Ã£o de suporte a ROMs descompactadas (`.h/.g/.f/.e`).
 - [x] **Sprint 07:** Menu CLI (Terminal) para seleÃ§Ã£o de jogos e estrutura base `GameProfile`.
 - [x] **Sprint 08:** Driver `invadpt2.zip` (Space Invaders Part II).
-- [ ] **Sprint 09:** Driver `lrescue.zip` (Lunar Rescue).
+- [x] **Sprint 09:** Driver `lrescue.zip` (Lunar Rescue).
 - [ ] **Sprint 10:** Driver `schaser.zip` (Space Chaser).
 
 ## 4. Regras de Ouro para ImplementaÃ§Ã£o

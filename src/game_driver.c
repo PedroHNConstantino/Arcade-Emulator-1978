@@ -34,18 +34,18 @@ static const RomSetDefinition ROMSET_INVADPT2 = {
     }
 };
 
-/* Lunar Rescue — Taito 1979 (12 KB) */
-static const RomSetDefinition ROMSET_LRESCU = {
-    .id_jogo   = "lrescu",
+/* Lunar Rescue — Taito 1979 (12 KB: 0x0000-0x1FFF e 0x4000-0x4FFF) */
+static const RomSetDefinition ROMSET_LRESCUE = {
+    .id_jogo   = "lrescue",
     .titulo    = "Lunar Rescue (Taito 1979)",
     .num_pecas = 6,
     .pecas = {
-        { "lrescue.1",  0x0000, 2048, 0x1A956088u },
-        { "lrescue.2",  0x0800, 2048, 0x0EA71297u },
-        { "lrescue.3",  0x1000, 2048, 0xD14878E0u },
-        { "lrescue.4",  0x1800, 2048, 0x798BA0D9u },
-        { "lrescue.5",  0x2000, 2048, 0x73A01E4Au },
-        { "lrescue.6",  0x2800, 2048, 0x1E3D03D2u }
+        { "lrescue.1", 0x0000, 2048, 0x2BBC4778u },
+        { "lrescue.2", 0x0800, 2048, 0x49E79706u },
+        { "lrescue.3", 0x1000, 2048, 0x1AC969BEu },
+        { "lrescue.4", 0x1800, 2048, 0x782FEE3Cu },
+        { "lrescue.5", 0x4000, 2048, 0x58FDE8BCu },
+        { "lrescue.6", 0x4800, 2048, 0xBFB0F65Du }
     }
 };
 
@@ -97,11 +97,14 @@ static uint32_t color_map_invadpt2(int x, int y, uint8_t pixel_ativo) {
     return 0x26FFFFFFu;                   /* ciano (invasores) */
 }
 
-/* Color map do Lunar Rescue (cores planas sem overlay fixo) */
-static uint32_t color_map_lrescu(int x, int y, uint8_t pixel_ativo) {
-    (void)x; (void)y;
+/* Color map do Lunar Rescue (faixas RGBA8888 de gabinete/PROM) */
+static uint32_t color_map_lrescue(int x, int y, uint8_t pixel_ativo) {
+    (void)x;
     if (!pixel_ativo) return 0x000000FFu;
-    return 0x00FFFFFFu;  /* ciano — aproximação do PROM de cor do Lunar Rescue */
+    if (y < 32)       return 0xE62626FFu; /* vermelho (placar / nave-mae) */
+    if (y < 64)       return 0xFFFF26FFu; /* amarelo (setor superior) */
+    if (y >= 184)     return 0x26E626FFu; /* verde (plataformas de pouso / base) */
+    return 0x26FFFFFFu;                   /* ciano (cinturao de asteroides / nave) */
 }
 
 /* Color map genérico para jogos sem overlay especial */
@@ -164,15 +167,15 @@ static const GameDriver DRIVERS[] = {
         .cpudiag_mode  = 0
     },
     {
-        .id            = "lrescu",
+        .id            = "lrescue",
         .nome_completo = "Lunar Rescue (Taito 1979)",
         .ano           = "1979",
         .fabricante    = "Taito",
-        .romset        = &ROMSET_LRESCU,
+        .romset        = &ROMSET_LRESCUE,
         .init_hardware = init_hw_default,
         .io_in         = NULL,
         .io_out        = NULL,
-        .color_map     = color_map_lrescu,
+        .color_map     = color_map_lrescue,
         .cpudiag_mode  = 0
     },
     {
