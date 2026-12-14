@@ -23,21 +23,21 @@ static void imprimir_ajuda(const char *exe) {
     const GameDriver **lista = NULL;
     int n = listar_drivers_disponiveis(&lista);
 
-    printf("Uso: %s [opcoes] [caminho_rom]\n\n", exe);
+    printf("Uso: %s [opcoes] [caminho_rom.zip]\n\n", exe);
     printf("Opcoes:\n");
     printf("  -game <id>    Seleciona o jogo pelo ID (padrao: invaders)\n");
     printf("  -list         Lista jogos suportados e encerra\n");
-    printf("  -test         Atalho para -game cpudiag (roda CPUDIAG da pasta rom/)\n");
+    printf("  -test         Atalho para -game cpudiag (carrega rom/cpudiag.zip)\n");
     printf("  -help         Exibe esta ajuda\n\n");
     printf("Jogos suportados (IDs para -game):\n");
     for (int i = 0; i < n; i++) {
         printf("  %-12s %s\n", lista[i]->id, lista[i]->nome_completo);
     }
     printf("\nExemplos:\n");
-    printf("  %s                          # Space Invaders da pasta rom/\n", exe);
-    printf("  %s roms/invaders.zip        # Space Invaders de arquivo ZIP\n", exe);
-    printf("  %s -game lrescu roms/       # Lunar Rescue da pasta roms/\n", exe);
-    printf("  %s cpudiag.bin              # Roda CPUDIAG e imprime resultados\n", exe);
+    printf("  %s                          # Carrega rom/invaders.zip\n", exe);
+    printf("  %s rom/invaders.zip         # Carrega arquivo .zip especifico\n", exe);
+    printf("  %s -game lrescue            # Carrega rom/lrescue.zip\n", exe);
+    printf("  %s -test                    # Roda CPUDIAG (rom/cpudiag.zip)\n", exe);
 }
 
 /* ── Loop especial CPUDIAG: intercepta CALL 0x0005 para saída serial ────── */
@@ -108,9 +108,10 @@ int main(int argc, char *argv[]) {
     }
 
     /* ── Caminho de ROM: detecta automático se não passado ──────────────── */
+    char caminho_auto[256];
     if (!caminho_rom) {
-        /* CPUDIAG usa a pasta rom/ por padrão (usuario coloca cpudiag.bin lá) */
-        caminho_rom = ROM_PATH_DEFAULT;
+        snprintf(caminho_auto, sizeof(caminho_auto), "rom/%s.zip", driver->id);
+        caminho_rom = caminho_auto;
     }
 
     printf("[INFO] Carregando: %s\n", driver->nome_completo);

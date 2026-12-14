@@ -52,52 +52,6 @@ static void carregar_peca_na_cpu(State8080 *cpu, const RomPiece *peca,
     memcpy(cpu->memory + peca->offset_memoria, buf, bytes);
 }
 
-/* ── Carga a partir de pasta com arquivos soltos ───────────────────────────── */
-
-static int carregar_de_pasta(State8080 *cpu, const RomSetDefinition *def,
-                              const char *pasta) {
-    char caminho[512];
-    for (int i = 0; i < def->num_pecas; i++) {
-        const RomPiece *p = &def->pecas[i];
-        snprintf(caminho, sizeof(caminho), "%s/%s", pasta, p->nome_arquivo);
-
-        FILE *f = fopen(caminho, "rb");
-        if (!f) {
-            fprintf(stderr, "[ERRO] Arquivo obrigatorio nao encontrado: %s\n", caminho);
-            return -1;
-        }
-
-        fseek(f, 0, SEEK_END);
-        long tam = ftell(f);
-        rewind(f);
-
-        if ((size_t)tam != p->tamanho_esperado) {
-            fprintf(stderr, "[AVISO] Tamanho incorreto para %s: obtido %ld bytes, esperado %zu bytes\n",
-                    p->nome_arquivo, tam, p->tamanho_esperado);
-        }
-
-        uint8_t *buf = (uint8_t *)malloc((size_t)tam);
-        if (!buf) { fclose(f); return -1; }
-
-        if (fread(buf, 1, (size_t)tam, f) != (size_t)tam) {
-            fprintf(stderr, "[ERRO] Falha ao ler %s\n", caminho);
-            free(buf); fclose(f);
-            return -1;
-        }
-        fclose(f);
-
-        uint32_t crc = calcular_crc32(buf, (size_t)tam);
-        if (crc != p->crc32_esperado) {
-            fprintf(stderr, "[AVISO] CRC32 incorreto para %s: obtido 0x%08X, esperado 0x%08X\n",
-                    p->nome_arquivo, crc, p->crc32_esperado);
-        }
-
-        carregar_peca_na_cpu(cpu, p, buf, (size_t)tam);
-        free(buf);
-    }
-    return 0;
-}
-
 /* ── Carga a partir de arquivo ZIP (via miniz, sem extração em disco) ──────── */
 
 static int carregar_de_zip(State8080 *cpu, const RomSetDefinition *def,
@@ -143,7 +97,7 @@ static int carregar_de_zip(State8080 *cpu, const RomSetDefinition *def,
         }
 
         uint32_t crc = calcular_crc32(buf, tam);
-        if (crc != p->crc32_esperado) {
+        if (p->crc32_esperado != 0 && crc != p->crc32_esperado) {
             fprintf(stderr, "[AVISO] CRC32 incorreto para %s: obtido 0x%08X, esperado 0x%08X\n",
                     p->nome_arquivo, crc, p->crc32_esperado);
         }
@@ -162,10 +116,12 @@ int carregar_romset(State8080 *cpu, const RomSetDefinition *def,
                     const char *caminho_ou_zip) {
     if (!cpu || !def || !caminho_ou_zip) return -1;
 
-    if (termina_com(caminho_ou_zip, ".zip")) {
-        return carregar_de_zip(cpu, def, caminho_ou_zip);
+    if (!termina_com(caminho_ou_zip, ".zip")) {
+        fprintf(stderr, "[ERRO] Formato invalido (%s). Apenas arquivos .zip sao suportados.\n", caminho_ou_zip);
+        return -1;
     }
-    return carregar_de_pasta(cpu, def, caminho_ou_zip);
+
+    return carregar_de_zip(cpu, def, caminho_ou_zip);
 }
 
 int verificar_romset(const RomSetDefinition *def, const char *caminho_ou_zip,

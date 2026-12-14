@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include "cpu8080.h"
 
-#define MAX_ROM_PIECES 8
+#define MAX_ROM_PIECES 12
 
 /* Uma peça de ROM (chip EPROM individual) com metadados de validação */
 typedef struct {
@@ -26,7 +26,7 @@ typedef struct {
 /* Calcula CRC32 padrão (polinômio 0xEDB88320) de um buffer */
 uint32_t calcular_crc32(const uint8_t *dados, size_t tamanho);
 
-/* Carrega as ROMs de 'caminho_ou_zip' (pasta ou arquivo .zip) na memória da CPU.
+/* Carrega as ROMs exclusivamente de um arquivo .zip ('caminho_ou_zip') na memória da CPU.
  * Retorna 0 em sucesso. Hashes incorretos geram aviso mas não interrompem a carga. */
 int carregar_romset(State8080 *cpu, const RomSetDefinition *def, const char *caminho_ou_zip);
 
