@@ -217,6 +217,7 @@ int main(int argc, char *argv[]) {
     int      frame_count    = 0;
     char     title_buf[128];
     int      ciclos_executados = 0;
+    uint8_t  pending_irq = 0;
 
     while (rodando) {
         uint64_t frame_start = SDL_GetPerformanceCounter();
@@ -240,33 +241,43 @@ int main(int argc, char *argv[]) {
             }
         }
 
-        if (!rodando) break;
-
-        /* 2. Primeiro meio frame (~16.666 ciclos → RST 1 no scanline 96) */
+        if (!rodando) break;            /* 2. Primeiro meio frame (~16.666 ciclos → RST 1 no meio da tela) */
         while (ciclos_executados < CYCLES_PER_HALF) {
-            int cycles = 0;
-            if (exec_instrucao(&cpu, &io, &cycles) != 0) {
+            if (pending_irq && cpu.inte) {
+                if (disparar_interrupcao(&cpu, pending_irq)) {
+                    pending_irq = 0;
+                }
+            }
+            int c = 0;
+            if (exec_instrucao(&cpu, &io, &c) < 0) {
                 rodando = 0;
                 break;
             }
-            ciclos_executados += cycles;
+            ciclos_executados += c;
         }
         ciclos_executados -= CYCLES_PER_HALF;
-        disparar_interrupcao(&cpu, 0xCF);  /* RST 1 */
-
-        if (!rodando) break;
+        if (!disparar_interrupcao(&cpu, 0xCF)) {
+            pending_irq = 0xCF;  /* Fica pendente até o próximo EI */
+        }
 
         /* 3. Segundo meio frame (~16.667 ciclos → RST 2 no VBLANK) */
         while (ciclos_executados < (CYCLES_PER_FRAME - CYCLES_PER_HALF)) {
-            int cycles = 0;
-            if (exec_instrucao(&cpu, &io, &cycles) != 0) {
+            if (pending_irq && cpu.inte) {
+                if (disparar_interrupcao(&cpu, pending_irq)) {
+                    pending_irq = 0;
+                }
+            }
+            int c = 0;
+            if (exec_instrucao(&cpu, &io, &c) < 0) {
                 rodando = 0;
                 break;
             }
-            ciclos_executados += cycles;
+            ciclos_executados += c;
         }
         ciclos_executados -= (CYCLES_PER_FRAME - CYCLES_PER_HALF);
-        disparar_interrupcao(&cpu, 0xD7);  /* RST 2 */
+        if (!disparar_interrupcao(&cpu, 0xD7)) {
+            pending_irq = 0xD7;  /* Fica pendente até o próximo EI */
+        }
 
         /* 4. Renderização de vídeo */
         atualizar_video(&display, &cpu);

@@ -70,6 +70,38 @@ void set_hl(State8080 *cpu, uint16_t valor) {
     cpu->l = valor & 0xFF;
 }
 
+static inline void write_mem(State8080 *cpu, uint16_t addr, uint8_t val) {
+    /* No modo cpudiag, 0x0000 recebe 0xC3 (JMP 0x0100) e a pilha fica em 0x06AD */
+    if (cpu->memory[0x0000] == 0xC3) {
+        cpu->memory[addr] = val;
+        return;
+    }
+    /* Hardware Arcade 8080: apenas 0x2000-0x3FFF é RAM/VRAM gravável */
+    if (addr >= 0x2000 && addr < 0x4000) {
+        cpu->memory[addr] = val;
+    }
+}
+
+static inline void exec_add(State8080 *cpu, uint8_t val, uint8_t cy) {
+    uint16_t res = (uint16_t)cpu->a + (uint16_t)val + (uint16_t)cy;
+    if (((cpu->a & 0x0F) + (val & 0x0F) + cy) > 0x0F) cpu->flags |= (1 << 4);
+    else cpu->flags &= ~(1 << 4);
+    if (res > 0xFF) cpu->flags |= (1 << 0);
+    else cpu->flags &= ~(1 << 0);
+    cpu->a = (uint8_t)(res & 0xFF);
+    atualizar_flags_zsp(cpu, cpu->a);
+}
+
+static inline void exec_sub(State8080 *cpu, uint8_t val, uint8_t cy) {
+    uint16_t res = (uint16_t)cpu->a - (uint16_t)val - (uint16_t)cy;
+    if ((int)(cpu->a & 0x0F) - (int)(val & 0x0F) - (int)cy < 0) cpu->flags |= (1 << 4);
+    else cpu->flags &= ~(1 << 4);
+    if ((uint16_t)cpu->a < (uint16_t)val + (uint16_t)cy) cpu->flags |= (1 << 0);
+    else cpu->flags &= ~(1 << 0);
+    cpu->a = (uint8_t)(res & 0xFF);
+    atualizar_flags_zsp(cpu, cpu->a);
+}
+
 // Tabela oficial de ciclos consumidos por instrucao do Intel 8080
 static const uint8_t cycles_8080[256] = {
 //  0   1   2   3   4   5   6   7   8   9   A   B   C   D   E   F
@@ -198,22 +230,9 @@ int exec_instrucao(State8080 *cpu, InputOutput *io, int *cycles_spent)
 
         // --- ADI d8 (Add Immediate to Accumulator) ---
         case 0xC6:
-        {
-            uint8_t imediato = cpu->memory[cpu->pc + 1];
-            uint16_t resultado = (uint16_t)cpu->a + imediato;
-
-            cpu->a = (uint8_t)(resultado & 0xFF);
-            atualizar_flags_zsp(cpu, cpu->a);
-
-            if (resultado > 0xFF) {
-                cpu->flags |= (1 << 0);
-            } else {
-                cpu->flags &= ~(1 << 0);
-            }
-
+            exec_add(cpu, cpu->memory[cpu->pc + 1], 0);
             cpu->pc += 2;
             break;
-        }
 
         // --- RET (Return from Subroutine) ---
         case 0xC9:
@@ -310,7 +329,7 @@ int exec_instrucao(State8080 *cpu, InputOutput *io, int *cycles_spent)
         case 0x32: // STA addr
         {
             uint16_t addr = cpu->memory[cpu->pc + 1] | (cpu->memory[cpu->pc + 2] << 8);
-            cpu->memory[addr] = cpu->a;
+            write_mem(cpu, addr, cpu->a);
             cpu->pc += 3;
             break;
         }
@@ -503,8 +522,8 @@ int exec_instrucao(State8080 *cpu, InputOutput *io, int *cycles_spent)
         case 0x22: // SHLD addr
         {
             uint16_t addr = cpu->memory[cpu->pc + 1] | (cpu->memory[cpu->pc + 2] << 8);
-            cpu->memory[addr] = cpu->l;
-            cpu->memory[addr + 1] = cpu->h;
+            write_mem(cpu, addr, cpu->l);
+            write_mem(cpu, addr + 1, cpu->h);
             cpu->pc += 3;
             break;
         }
@@ -512,25 +531,23 @@ int exec_instrucao(State8080 *cpu, InputOutput *io, int *cycles_spent)
         // --- LDAX / STAX ---
         case 0x0A: cpu->a = cpu->memory[(cpu->b << 8) | cpu->c]; cpu->pc += 1; break;
         case 0x1A: cpu->a = cpu->memory[(cpu->d << 8) | cpu->e]; cpu->pc += 1; break;
-        case 0x02: cpu->memory[(cpu->b << 8) | cpu->c] = cpu->a; cpu->pc += 1; break;
-        case 0x12: cpu->memory[(cpu->d << 8) | cpu->e] = cpu->a; cpu->pc += 1; break;
+        case 0x02: write_mem(cpu, (cpu->b << 8) | cpu->c, cpu->a); cpu->pc += 1; break;
+        case 0x12: write_mem(cpu, (cpu->d << 8) | cpu->e, cpu->a); cpu->pc += 1; break;
 
         // --- DAA ---
-        case 0x27:
+        case 0x27: // DAA
         {
-            uint8_t lsb = cpu->a & 0x0F;
-            uint8_t msb = (cpu->a & 0xF0) >> 4;
             uint8_t add = 0;
-
-            if (lsb > 9) add += 0x06;
-            if (msb > 9 || (msb >= 9 && lsb > 9)) {
-                add += 0x60;
-                cpu->flags |= (1 << 0);
+            uint8_t cy = cpu->flags & 0x01;
+            if ((cpu->flags & (1 << 4)) || ((cpu->a & 0x0F) > 9)) {
+                add |= 0x06;
             }
-
-            uint16_t res = cpu->a + add;
-            cpu->a = (uint8_t)(res & 0xFF);
-            atualizar_flags_zsp(cpu, cpu->a);
+            if (cy || (cpu->a > 0x99) || ((cpu->a >= 0x90) && ((cpu->a & 0x0F) > 9))) {
+                add |= 0x60;
+                cy = 1;
+            }
+            exec_add(cpu, add, 0);
+            if (cy) cpu->flags |= 0x01; else cpu->flags &= ~0x01;
             cpu->pc += 1;
             break;
         }
@@ -556,8 +573,8 @@ int exec_instrucao(State8080 *cpu, InputOutput *io, int *cycles_spent)
         {
             uint8_t tmp_l = cpu->memory[cpu->sp];
             uint8_t tmp_h = cpu->memory[cpu->sp + 1];
-            cpu->memory[cpu->sp] = cpu->l;
-            cpu->memory[cpu->sp + 1] = cpu->h;
+            write_mem(cpu, cpu->sp, cpu->l);
+            write_mem(cpu, cpu->sp + 1, cpu->h);
             cpu->l = tmp_l; cpu->h = tmp_h;
             cpu->pc += 1;
             break;
@@ -614,23 +631,23 @@ int exec_instrucao(State8080 *cpu, InputOutput *io, int *cycles_spent)
             break;
 
         // --- ARITMÉTICA (ADD / SUB / CPI) ---
-        case 0x80: cpu->a += cpu->b; atualizar_flags_zsp(cpu, cpu->a); cpu->pc += 1; break;
-        case 0x81: cpu->a += cpu->c; atualizar_flags_zsp(cpu, cpu->a); cpu->pc += 1; break;
-        case 0x82: cpu->a += cpu->d; atualizar_flags_zsp(cpu, cpu->a); cpu->pc += 1; break;
-        case 0x83: cpu->a += cpu->e; atualizar_flags_zsp(cpu, cpu->a); cpu->pc += 1; break;
-        case 0x84: cpu->a += cpu->h; atualizar_flags_zsp(cpu, cpu->a); cpu->pc += 1; break;
-        case 0x85: cpu->a += cpu->l; atualizar_flags_zsp(cpu, cpu->a); cpu->pc += 1; break;
-        case 0x86: cpu->a += cpu->memory[get_hl(cpu)]; atualizar_flags_zsp(cpu, cpu->a); cpu->pc += 1; break;
-        case 0x87: cpu->a += cpu->a; atualizar_flags_zsp(cpu, cpu->a); cpu->pc += 1; break;
+        case 0x80: exec_add(cpu, cpu->b, 0); cpu->pc += 1; break;
+        case 0x81: exec_add(cpu, cpu->c, 0); cpu->pc += 1; break;
+        case 0x82: exec_add(cpu, cpu->d, 0); cpu->pc += 1; break;
+        case 0x83: exec_add(cpu, cpu->e, 0); cpu->pc += 1; break;
+        case 0x84: exec_add(cpu, cpu->h, 0); cpu->pc += 1; break;
+        case 0x85: exec_add(cpu, cpu->l, 0); cpu->pc += 1; break;
+        case 0x86: exec_add(cpu, cpu->memory[get_hl(cpu)], 0); cpu->pc += 1; break;
+        case 0x87: exec_add(cpu, cpu->a, 0); cpu->pc += 1; break;
 
-        case 0x90: cpu->a -= cpu->b; atualizar_flags_zsp(cpu, cpu->a); cpu->pc += 1; break;
-        case 0x91: cpu->a -= cpu->c; atualizar_flags_zsp(cpu, cpu->a); cpu->pc += 1; break;
-        case 0x92: cpu->a -= cpu->d; atualizar_flags_zsp(cpu, cpu->a); cpu->pc += 1; break;
-        case 0x93: cpu->a -= cpu->e; atualizar_flags_zsp(cpu, cpu->a); cpu->pc += 1; break;
-        case 0x94: cpu->a -= cpu->h; atualizar_flags_zsp(cpu, cpu->a); cpu->pc += 1; break;
-        case 0x95: cpu->a -= cpu->l; atualizar_flags_zsp(cpu, cpu->a); cpu->pc += 1; break;
-        case 0x96: cpu->a -= cpu->memory[get_hl(cpu)]; atualizar_flags_zsp(cpu, cpu->a); cpu->pc += 1; break;
-        case 0x97: cpu->a -= cpu->a; atualizar_flags_zsp(cpu, cpu->a); cpu->pc += 1; break;
+        case 0x90: exec_sub(cpu, cpu->b, 0); cpu->pc += 1; break;
+        case 0x91: exec_sub(cpu, cpu->c, 0); cpu->pc += 1; break;
+        case 0x92: exec_sub(cpu, cpu->d, 0); cpu->pc += 1; break;
+        case 0x93: exec_sub(cpu, cpu->e, 0); cpu->pc += 1; break;
+        case 0x94: exec_sub(cpu, cpu->h, 0); cpu->pc += 1; break;
+        case 0x95: exec_sub(cpu, cpu->l, 0); cpu->pc += 1; break;
+        case 0x96: exec_sub(cpu, cpu->memory[get_hl(cpu)], 0); cpu->pc += 1; break;
+        case 0x97: exec_sub(cpu, cpu->a, 0); cpu->pc += 1; break;
 
         case 0xFE: // CPI d8
         {
@@ -663,23 +680,23 @@ int exec_instrucao(State8080 *cpu, InputOutput *io, int *cycles_spent)
         }
 
         // --- ADC / SBB ---
-        case 0x88: { uint8_t cy = (cpu->flags & 1); uint16_t res = cpu->a + cpu->b + cy; cpu->a = res & 0xFF; atualizar_flags_zsp(cpu, cpu->a); if (res > 0xFF) cpu->flags |= 1; else cpu->flags &= ~1; cpu->pc += 1; break; }
-        case 0x89: { uint8_t cy = (cpu->flags & 1); uint16_t res = cpu->a + cpu->c + cy; cpu->a = res & 0xFF; atualizar_flags_zsp(cpu, cpu->a); if (res > 0xFF) cpu->flags |= 1; else cpu->flags &= ~1; cpu->pc += 1; break; }
-        case 0x8A: { uint8_t cy = (cpu->flags & 1); uint16_t res = cpu->a + cpu->d + cy; cpu->a = res & 0xFF; atualizar_flags_zsp(cpu, cpu->a); if (res > 0xFF) cpu->flags |= 1; else cpu->flags &= ~1; cpu->pc += 1; break; }
-        case 0x8B: { uint8_t cy = (cpu->flags & 1); uint16_t res = cpu->a + cpu->e + cy; cpu->a = res & 0xFF; atualizar_flags_zsp(cpu, cpu->a); if (res > 0xFF) cpu->flags |= 1; else cpu->flags &= ~1; cpu->pc += 1; break; }
-        case 0x8C: { uint8_t cy = (cpu->flags & 1); uint16_t res = cpu->a + cpu->h + cy; cpu->a = res & 0xFF; atualizar_flags_zsp(cpu, cpu->a); if (res > 0xFF) cpu->flags |= 1; else cpu->flags &= ~1; cpu->pc += 1; break; }
-        case 0x8D: { uint8_t cy = (cpu->flags & 1); uint16_t res = cpu->a + cpu->l + cy; cpu->a = res & 0xFF; atualizar_flags_zsp(cpu, cpu->a); if (res > 0xFF) cpu->flags |= 1; else cpu->flags &= ~1; cpu->pc += 1; break; }
-        case 0x8E: { uint8_t cy = (cpu->flags & 1); uint16_t res = cpu->a + cpu->memory[get_hl(cpu)] + cy; cpu->a = res & 0xFF; atualizar_flags_zsp(cpu, cpu->a); if (res > 0xFF) cpu->flags |= 1; else cpu->flags &= ~1; cpu->pc += 1; break; }
-        case 0x8F: { uint8_t cy = (cpu->flags & 1); uint16_t res = cpu->a + cpu->a + cy; cpu->a = res & 0xFF; atualizar_flags_zsp(cpu, cpu->a); if (res > 0xFF) cpu->flags |= 1; else cpu->flags &= ~1; cpu->pc += 1; break; }
+        case 0x88: exec_add(cpu, cpu->b, cpu->flags & 1); cpu->pc += 1; break;
+        case 0x89: exec_add(cpu, cpu->c, cpu->flags & 1); cpu->pc += 1; break;
+        case 0x8A: exec_add(cpu, cpu->d, cpu->flags & 1); cpu->pc += 1; break;
+        case 0x8B: exec_add(cpu, cpu->e, cpu->flags & 1); cpu->pc += 1; break;
+        case 0x8C: exec_add(cpu, cpu->h, cpu->flags & 1); cpu->pc += 1; break;
+        case 0x8D: exec_add(cpu, cpu->l, cpu->flags & 1); cpu->pc += 1; break;
+        case 0x8E: exec_add(cpu, cpu->memory[get_hl(cpu)], cpu->flags & 1); cpu->pc += 1; break;
+        case 0x8F: exec_add(cpu, cpu->a, cpu->flags & 1); cpu->pc += 1; break;
 
-        case 0x98: { uint8_t cy = (cpu->flags & 1); uint16_t res = cpu->a - cpu->b - cy; cpu->a = res & 0xFF; atualizar_flags_zsp(cpu, cpu->a); if (res > 0xFF) cpu->flags |= 1; else cpu->flags &= ~1; cpu->pc += 1; break; }
-        case 0x99: { uint8_t cy = (cpu->flags & 1); uint16_t res = cpu->a - cpu->c - cy; cpu->a = res & 0xFF; atualizar_flags_zsp(cpu, cpu->a); if (res > 0xFF) cpu->flags |= 1; else cpu->flags &= ~1; cpu->pc += 1; break; }
-        case 0x9A: { uint8_t cy = (cpu->flags & 1); uint16_t res = cpu->a - cpu->d - cy; cpu->a = res & 0xFF; atualizar_flags_zsp(cpu, cpu->a); if (res > 0xFF) cpu->flags |= 1; else cpu->flags &= ~1; cpu->pc += 1; break; }
-        case 0x9B: { uint8_t cy = (cpu->flags & 1); uint16_t res = cpu->a - cpu->e - cy; cpu->a = res & 0xFF; atualizar_flags_zsp(cpu, cpu->a); if (res > 0xFF) cpu->flags |= 1; else cpu->flags &= ~1; cpu->pc += 1; break; }
-        case 0x9C: { uint8_t cy = (cpu->flags & 1); uint16_t res = cpu->a - cpu->h - cy; cpu->a = res & 0xFF; atualizar_flags_zsp(cpu, cpu->a); if (res > 0xFF) cpu->flags |= 1; else cpu->flags &= ~1; cpu->pc += 1; break; }
-        case 0x9D: { uint8_t cy = (cpu->flags & 1); uint16_t res = cpu->a - cpu->l - cy; cpu->a = res & 0xFF; atualizar_flags_zsp(cpu, cpu->a); if (res > 0xFF) cpu->flags |= 1; else cpu->flags &= ~1; cpu->pc += 1; break; }
-        case 0x9E: { uint8_t cy = (cpu->flags & 1); uint16_t res = cpu->a - cpu->memory[get_hl(cpu)] - cy; cpu->a = res & 0xFF; atualizar_flags_zsp(cpu, cpu->a); if (res > 0xFF) cpu->flags |= 1; else cpu->flags &= ~1; cpu->pc += 1; break; }
-        case 0x9F: { uint8_t cy = (cpu->flags & 1); uint16_t res = cpu->a - cpu->a - cy; cpu->a = res & 0xFF; atualizar_flags_zsp(cpu, cpu->a); if (res > 0xFF) cpu->flags |= 1; else cpu->flags &= ~1; cpu->pc += 1; break; }
+        case 0x98: exec_sub(cpu, cpu->b, cpu->flags & 1); cpu->pc += 1; break;
+        case 0x99: exec_sub(cpu, cpu->c, cpu->flags & 1); cpu->pc += 1; break;
+        case 0x9A: exec_sub(cpu, cpu->d, cpu->flags & 1); cpu->pc += 1; break;
+        case 0x9B: exec_sub(cpu, cpu->e, cpu->flags & 1); cpu->pc += 1; break;
+        case 0x9C: exec_sub(cpu, cpu->h, cpu->flags & 1); cpu->pc += 1; break;
+        case 0x9D: exec_sub(cpu, cpu->l, cpu->flags & 1); cpu->pc += 1; break;
+        case 0x9E: exec_sub(cpu, cpu->memory[get_hl(cpu)], cpu->flags & 1); cpu->pc += 1; break;
+        case 0x9F: exec_sub(cpu, cpu->a, cpu->flags & 1); cpu->pc += 1; break;
 
         // --- DAD (Add Register Pair to HL) ---
         case 0x09: { uint32_t res = (uint32_t)get_hl(cpu) + ((cpu->b << 8) | cpu->c); set_hl(cpu, res & 0xFFFF); if (res > 0xFFFF) cpu->flags |= 1; else cpu->flags &= ~1; cpu->pc += 1; break; }
@@ -717,7 +734,7 @@ int exec_instrucao(State8080 *cpu, InputOutput *io, int *cycles_spent)
             break;
 
         case 0x36: // MVI M, d8
-            cpu->memory[get_hl(cpu)] = cpu->memory[cpu->pc + 1];
+            write_mem(cpu, get_hl(cpu), cpu->memory[cpu->pc + 1]);
             cpu->pc += 2;
             break;
 
@@ -726,14 +743,14 @@ int exec_instrucao(State8080 *cpu, InputOutput *io, int *cycles_spent)
             cpu->pc += 2;
             break;
         // --- MOV M, r (Move Register to Memory) ---
-        case 0x70: cpu->memory[get_hl(cpu)] = cpu->b; cpu->pc += 1; break; // MOV M, B
-        case 0x71: cpu->memory[get_hl(cpu)] = cpu->c; cpu->pc += 1; break; // MOV M, C
-        case 0x72: cpu->memory[get_hl(cpu)] = cpu->d; cpu->pc += 1; break; // MOV M, D
-        case 0x73: cpu->memory[get_hl(cpu)] = cpu->e; cpu->pc += 1; break; // MOV M, E
-        case 0x74: cpu->memory[get_hl(cpu)] = cpu->h; cpu->pc += 1; break; // MOV M, H
-        case 0x75: cpu->memory[get_hl(cpu)] = cpu->l; cpu->pc += 1; break; // MOV M, L
+        case 0x70: write_mem(cpu, get_hl(cpu), cpu->b); cpu->pc += 1; break; // MOV M, B
+        case 0x71: write_mem(cpu, get_hl(cpu), cpu->c); cpu->pc += 1; break; // MOV M, C
+        case 0x72: write_mem(cpu, get_hl(cpu), cpu->d); cpu->pc += 1; break; // MOV M, D
+        case 0x73: write_mem(cpu, get_hl(cpu), cpu->e); cpu->pc += 1; break; // MOV M, E
+        case 0x74: write_mem(cpu, get_hl(cpu), cpu->h); cpu->pc += 1; break; // MOV M, H
+        case 0x75: write_mem(cpu, get_hl(cpu), cpu->l); cpu->pc += 1; break; // MOV M, L
         case 0x76: cpu->halt = 1; cpu->pc += 1; break;                                    // HLT (Halt)
-        case 0x77: cpu->memory[get_hl(cpu)] = cpu->a; cpu->pc += 1; break; // MOV M, A
+        case 0x77: write_mem(cpu, get_hl(cpu), cpu->a); cpu->pc += 1; break; // MOV M, A
         case 0x39: { // DAD SP
             uint32_t res = (uint32_t)get_hl(cpu) + cpu->sp;
             set_hl(cpu, res & 0xFFFF);
@@ -745,8 +762,9 @@ int exec_instrucao(State8080 *cpu, InputOutput *io, int *cycles_spent)
         case 0x35:
         {
             uint16_t end_hl = get_hl(cpu);
-            cpu->memory[end_hl]--;
-            atualizar_flags_zsp(cpu, cpu->memory[end_hl]);
+            uint8_t val = cpu->memory[end_hl] - 1;
+            write_mem(cpu, end_hl, val);
+            atualizar_flags_zsp(cpu, val);
             cpu->pc += 1;
             break;
         }
@@ -754,8 +772,9 @@ int exec_instrucao(State8080 *cpu, InputOutput *io, int *cycles_spent)
         case 0x34:
         {
             uint16_t end_hl = get_hl(cpu);
-            cpu->memory[end_hl]++;
-            atualizar_flags_zsp(cpu, cpu->memory[end_hl]);
+            uint8_t val = cpu->memory[end_hl] + 1;
+            write_mem(cpu, end_hl, val);
+            atualizar_flags_zsp(cpu, val);
             cpu->pc += 1;
             break;
         }
@@ -839,19 +858,9 @@ int exec_instrucao(State8080 *cpu, InputOutput *io, int *cycles_spent)
             break;
         // --- SUI d8 (Subtract Immediate) ---
         case 0xD6:
-        {
-            uint8_t imediato = cpu->memory[cpu->pc + 1];
-            uint16_t res = (uint16_t)cpu->a - imediato;
-            
-            // Atualiza a flag Carry (1 se houve borrow/subtração com resultado negativo)
-            if (cpu->a < imediato) cpu->flags |= (1 << 0);
-            else cpu->flags &= ~(1 << 0);
-
-            cpu->a = (uint8_t)(res & 0xFF);
-            atualizar_flags_zsp(cpu, cpu->a);
+            exec_sub(cpu, cpu->memory[cpu->pc + 1], 0);
             cpu->pc += 2;
             break;
-        }
         // --- 1. SALTOS CONDICIONAIS FALTANTES (JM, JP, JPE, JPO) ---
         case 0xFA: // JM addr (Jump if Minus / Sign = 1)
             if (cpu->flags & (1 << 7)) cpu->pc = cpu->memory[cpu->pc + 1] | (cpu->memory[cpu->pc + 2] << 8);
@@ -995,19 +1004,19 @@ int exec_instrucao(State8080 *cpu, InputOutput *io, int *cycles_spent)
         }
         // --- 1. SUBTRAÇÕES COM BORROW (SBI / SBB) ---
         case 0xDE: // SBI d8 (Subtract Immediate with Borrow)
-        {
-            uint8_t imediato = cpu->memory[cpu->pc + 1];
-            uint8_t carry = (cpu->flags & 1);
-            uint16_t res = (uint16_t)cpu->a - imediato - carry;
-
-            if ((uint32_t)cpu->a < (uint32_t)imediato + carry) cpu->flags |= 1;
-            else cpu->flags &= ~1;
-
-            cpu->a = (uint8_t)(res & 0xFF);
+            exec_sub(cpu, cpu->memory[cpu->pc + 1], cpu->flags & 1);
+            cpu->pc += 2;
+            break;
+        case 0xCE: // ACI d8 (Add Immediate with Carry)
+            exec_add(cpu, cpu->memory[cpu->pc + 1], cpu->flags & 1);
+            cpu->pc += 2;
+            break;
+        case 0xEE: // XRI d8 (XOR Immediate)
+            cpu->a ^= cpu->memory[cpu->pc + 1];
+            cpu->flags &= ~((1 << 0) | (1 << 4));
             atualizar_flags_zsp(cpu, cpu->a);
             cpu->pc += 2;
             break;
-        }
         default:
             printf("[ERRO] Opcode nao implementado: 0x%02X no PC: 0x%04X\n", opcode, cpu->pc);
             if (cycles_spent) *cycles_spent = cycles;
