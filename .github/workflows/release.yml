@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   # ========================================================
-  # Compilação para Linux (Ubuntu x64)
+  # Compilação para Linux (Ubuntu x64 - Compatível com Core i3 2ª Geração+)
   # ========================================================
   build-linux:
     name: Build Linux (x64)
@@ -27,21 +27,21 @@ jobs:
 
       - name: Compile Space Invaders (Linux)
         run: |
-          gcc -Wall -Wextra -I. -Isrc src/main.c src/cpu8080.c src/io.c src/video.c src/audio.c src/miniz.c src/rom_manager.c src/game_driver.c -o space_invaders -lSDL2 -lm
+          gcc -march=x86-64 -mtune=generic -O2 -Wall -Wextra -I. -Isrc src/main.c src/cpu8080.c src/io.c src/video.c src/audio.c src/miniz.c src/rom_manager.c src/game_driver.c -o space_invaders -lSDL2 -lm
 
       - name: Package Linux Artifact
         run: |
           TAG_NAME="${{ github.ref_name }}"
           DIST_DIR="dist/space-invaders-${TAG_NAME}-linux-x64"
           mkdir -p "${DIST_DIR}"
-          
+
           # Copia binário e recursos essenciais
           cp space_invaders "${DIST_DIR}/"
           cp -r rom "${DIST_DIR}/"
           [ -d sounds ] && cp -r sounds "${DIST_DIR}/"
           [ -f README.md ] && cp README.md "${DIST_DIR}/"
           [ -f LICENCE.md ] && cp LICENCE.md "${DIST_DIR}/"
-          
+
           # Compacta em tar.gz
           tar -czvf "space-invaders-${TAG_NAME}-linux-x64.tar.gz" -C dist "space-invaders-${TAG_NAME}-linux-x64"
 
@@ -76,8 +76,9 @@ jobs:
       - name: Compile Space Invaders (Windows)
         shell: msys2 {0}
         run: |
-          clang -Wall -Wextra -I. -Isrc src/main.c src/cpu8080.c src/io.c src/video.c src/audio.c src/miniz.c src/rom_manager.c src/game_driver.c -o space_invaders.exe -lmingw32 -lSDL2main -lSDL2
+          clang -march=x86-64 -mtune=generic -O2 -Wall -Wextra -I. -Isrc src/main.c src/cpu8080.c src/io.c src/video.c src/audio.c src/miniz.c src/rom_manager.c src/game_driver.c -o space_invaders.exe -lmingw32 -lSDL2main -lSDL2
           cp /ucrt64/bin/SDL2.dll .
+          if [ -f /ucrt64/bin/SDL3.dll ]; then cp /ucrt64/bin/SDL3.dll .; fi
 
       - name: Package Windows Artifact
         shell: pwsh
@@ -110,6 +111,20 @@ jobs:
           if (-not $copied) {
             Write-Error "FALHA CRITICA: SDL2.dll nao foi encontrada para empacotamento!"
             exit 1
+          }
+
+          # Se o MSYS2 instalou sdl2-compat, copia tambem a SDL3.dll obrigatoria
+          $sdl3Paths = @(
+            "SDL3.dll",
+            "$msysLocation/ucrt64/bin/SDL3.dll",
+            "C:/msys64/ucrt64/bin/SDL3.dll"
+          )
+          foreach ($p3 in $sdl3Paths) {
+            if ($p3 -and (Test-Path $p3)) {
+              Copy-Item $p3 -Destination "$distDir/SDL3.dll" -Force
+              Write-Host "SDL3.dll copiada com sucesso a partir de: $p3"
+              break
+            }
           }
 
           # Copia pasta de ROMs, sons e documentacao/licenca
