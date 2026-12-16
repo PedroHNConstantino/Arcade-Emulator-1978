@@ -10,11 +10,11 @@ permissions:
 
 jobs:
   # ========================================================
-  # Compilação para Linux (Ubuntu x64 - Compatível com Core i3 2ª Geração+)
+  # Compilação para Linux (Ubuntu 22.04 x64 - Compatível com Core i3 1ª/2ª Geração+)
   # ========================================================
   build-linux:
     name: Build Linux (x64)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
 
     steps:
       - name: Checkout Repository
@@ -23,11 +23,12 @@ jobs:
       - name: Install Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc make libsdl2-dev tar
+          sudo apt-get install -y gcc make libsdl2-dev tar binutils
 
       - name: Compile Space Invaders (Linux)
         run: |
-          gcc -march=x86-64 -mtune=generic -O2 -Wall -Wextra -I. -Isrc src/main.c src/cpu8080.c src/io.c src/video.c src/audio.c src/miniz.c src/rom_manager.c src/game_driver.c -o space_invaders -lSDL2 -lm
+          gcc -march=x86-64 -mtune=generic -mno-avx -mno-avx2 -mno-bmi -mno-bmi2 -mno-fma -O2 -Wall -Wextra -I. -Isrc src/main.c src/cpu8080.c src/io.c src/video.c src/audio.c src/miniz.c src/rom_manager.c src/game_driver.c -o space_invaders -lSDL2 -lm
+          objcopy --remove-section=.note.gnu.property space_invaders
 
       - name: Package Linux Artifact
         run: |
