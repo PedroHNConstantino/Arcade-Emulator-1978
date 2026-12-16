@@ -49,16 +49,22 @@ static const RomSetDefinition ROMSET_LRESCUE = {
     }
 };
 
-/* Space Chaser — Taito 1979 (8 KB) */
+/* Space Chaser — Taito 1979 (10 KB: 0x0000-0x1FFF e 0x4000-0x47FF) */
 static const RomSetDefinition ROMSET_SCHASER = {
     .id_jogo   = "schaser",
     .titulo    = "Space Chaser (Taito 1979)",
-    .num_pecas = 4,
+    .num_pecas = 10,
     .pecas = {
-        { "sc0",  0x0000, 2048, 0x3BECF672u },
-        { "sc1",  0x0800, 2048, 0xFE1920D4u },
-        { "sc2",  0x1000, 2048, 0x5A1046C7u },
-        { "sc3",  0x1800, 2048, 0x9F5EE51Du }
+        { "rt13.bin", 0x0000, 1024, 0x0DFBDE68u },
+        { "rt14.bin", 0x0400, 1024, 0x5A508A25u },
+        { "rt15.bin", 0x0800, 1024, 0x2AC43A93u },
+        { "rt16.bin", 0x0C00, 1024, 0xF5583AFCu },
+        { "rt17.bin", 0x1000, 1024, 0x51CF1155u },
+        { "rt18.bin", 0x1400, 1024, 0x3F0FC73Au },
+        { "rt19.bin", 0x1800, 1024, 0xB66EA369u },
+        { "rt20.bin", 0x1C00, 1024, 0xE3A7466Au },
+        { "rt21.bin", 0x4000, 1024, 0xB368AC98u },
+        { "rt22.bin", 0x4400, 1024, 0x6E060DFBu }
     }
 };
 
@@ -107,6 +113,15 @@ static uint32_t color_map_lrescue(int x, int y, uint8_t pixel_ativo) {
     return 0x26FFFFFFu;                   /* ciano (cinturao de asteroides / nave) */
 }
 
+/* Color map do Space Chaser (Taito 1979) */
+static uint32_t color_map_schaser(int x, int y, uint8_t pixel_ativo) {
+    (void)x;
+    if (!pixel_ativo) return 0x000000FFu;
+    if (y < 32)       return 0xE62626FFu; /* vermelho (placar / topo) */
+    if (y >= 224)     return 0xFFFF26FFu; /* amarelo (combustivel / base) */
+    return 0x26FFFFFFu;                   /* ciano (labirinto / veiculos) */
+}
+
 /* Color map genérico para jogos sem overlay especial */
 static uint32_t color_map_white(int x, int y, uint8_t pixel_ativo) {
     (void)x; (void)y;
@@ -120,6 +135,24 @@ static uint32_t color_map_white(int x, int y, uint8_t pixel_ativo) {
 /* init_hardware padrão: nenhuma customização necessária */
 static void init_hw_default(State8080 *cpu, InputOutput *io) {
     (void)cpu; (void)io;
+}
+
+/* Callback de leitura de portas exclusivo do Space Chaser */
+static uint8_t io_in_schaser(InputOutput *io, uint8_t port) {
+    switch (port) {
+        case 0:
+            return io->port_schaser & 0x1Fu; /* Controles P2 */
+        case 1:
+            return io->port_schaser;         /* Controles P1, Start e Moeda */
+        case 2:
+            return io->port2 & 0x0Fu; /* DIP switches (isola bits 0x10/0x20/0x40 de P2 para nao acionar TILT no bit 0x20) */
+        case 3: {
+            uint16_t res = io->shift_register >> (8 - io->shift_offset);
+            return (uint8_t)(res & 0xFFu);
+        }
+        default:
+            return 0x00u;
+    }
 }
 
 /* init_hardware do CPUDIAG: configura SP e PC conforme especificação da ROM */
@@ -185,9 +218,9 @@ static const GameDriver DRIVERS[] = {
         .fabricante    = "Taito",
         .romset        = &ROMSET_SCHASER,
         .init_hardware = init_hw_default,
-        .io_in         = NULL,
+        .io_in         = io_in_schaser,
         .io_out        = NULL,
-        .color_map     = color_map_white,
+        .color_map     = color_map_schaser,
         .cpudiag_mode  = 0
     },
     {

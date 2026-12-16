@@ -6,6 +6,7 @@
 typedef struct InputOutput {
     uint8_t port1; // Porta 0x01: Moeda, P1 Start, Tiro, Esquerda, Direita
     uint8_t port2; // Porta 0x02: P2 Start, Tiro, Esquerda, Direita, Vidas
+    uint8_t port_schaser; // Porta 0x01 dedicada ao Space Chaser (4 direcoes, Turbo, Start, Coin)
     uint16_t shift_register;
     uint8_t shift_offset;
     uint8_t prev_port3; // Ultimo valor da Porta 0x03 (Audio Banco 1)
